@@ -1,0 +1,133 @@
+# PostgREST-py — Docker Compose for incremental, differential porting.
+#
+# Topology (all on the `postgrest-py` network):
+#
+#   db (postgres:16) ── fixtures loaded by ──> db-init (one-shot psql)
+#        ▲
+#        │ same DB + same config
+#        ├── postgrest-py  (the Python port)   :42000 -> 3000
+#        └── postgrest-hs  (Haskell oracle)    :42001 -> 3000
+#
+# Why two app services: the Haskell binary is the reference oracle. For every
+# increment we hit the same endpoint on both and diff (scripts/diff.sh) — this
+# is the primary validation gate (PORTING_PLAN.md §6, item 0).
+#
+# Host-exposed ports are in the 40000-49999 range (user constraint: avoid
+# collisions with other host docker services). Internal container ports stay
+# at their defaults (5432, 3000).
+
+name: postgrest-py
+
+networks:
+  default:
+    name: postgrest-py
+    driver: bridge
+
+volumes:
+  pgdata:
+    name: postgrest-py-pgdata
+
+services:
+  # --- PostgreSQL with the PostgREST test schema ---------------------------
+  # Uses a custom image (Dockerfile.db = postgres:16 + apt postgis) because
+  # the spec fixtures (`schema.sql`) install `postgis` plus contrib exts
+  # (pgcrypto, ltree, isn, file_fdw). The official `postgis/postgis` images
+  # are amd64-only; this build stays native on arm64 dev hosts.
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile.db
+    image: postgrest-py-db:dev
+    container_name: postgrest-py-db
+    environment:
+      POSTGRES_DB: postgrest_test
+      POSTGRES_USER: postgrest_test
+      POSTGRES_PASSWORD: postgrest_test
+    # 41000 on host -> 5432 in container (debug access only; apps talk over
+    # the internal network as `db:5432`).
+    ports:
+      - "41000:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgrest_test -d postgrest_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # --- One-shot fixture loader --------------------------------------------
+  # Run manually once after `db` is healthy (fixtures persist in the `pgdata`
+  # volume, so the apps just depend on `db`):
+  #   docker compose run --rm db-init
+  # Re-running against an already-loaded DB fails (mid-drop corruption), so do
+  # `docker compose down -v` first if you need a clean reload.
+  #
+  # Mirrors the Nix `withPg -f test/spec/fixtures/load.sql` step from
+  # nix/tools/tests.nix, but with plain psql (no Nix required). Loads the
+  # spec fixture set: database -> roles -> schema -> jwt -> jsonschema ->
+  # privileges -> data (see test/spec/fixtures/load.sql).
+  db-init:
+    image: postgres:16
+    container_name: postgrest-py-db-init
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgrest_test
+      PGPASSWORD: postgrest_test
+      PGDATABASE: postgrest_test
+    volumes:
+      - ./test:/test:ro
+      - ./scripts:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/load-fixtures.sh"]
+    restart: "no"
+
+  # --- Python port (the thing we are building) -----------------------------
+  postgrest-py:
+    build: .
+    image: postgrest-py:dev
+    container_name: postgrest-py-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Same DB + same config as the oracle so responses are comparable.
+      PGRST_DB_URI: postgresql://postgrest_test:postgrest_test@db:5432/postgrest_test
+      PGRST_DB_SCHEMAS: test
+      PGRST_DB_ANON_ROLE: postgrest_test_anonymous
+      # Disable in-DB config for the slice (Phase 1 wires db-config).
+      PGRST_DB_CONFIG: "false"
+      # Allow `Prefer: tx=rollback` so mutation differential tests don't persist.
+      PGRST_DB_TX_END: commit-allow-override
+      PGRST_JWT_SECRET: reallyreallyreallyreallyverysafe
+      PGRST_OPENAPI_MODE: ignore-privileges
+      PGRST_LOG_LEVEL: info
+      PGRST_SERVER_HOST: "0.0.0.0"
+      PGRST_SERVER_PORT: "3000"
+    ports:
+      - "42000:3000"
+
+  # --- Haskell oracle (reference binary) -----------------------------------
+  # Official prebuilt image. NOTE: version skew — this is a release build, not
+  # this checkout's v15 main. Good enough for stable API behaviour; for
+  # v15-specific parity, build from source via Dockerfile.hs (TODO).
+  postgrest-hs:
+    image: postgrest/postgrest:latest
+    container_name: postgrest-py-oracle
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgresql://postgrest_test:postgrest_test@db:5432/postgrest_test
+      PGRST_DB_SCHEMAS: test
+      PGRST_DB_ANON_ROLE: postgrest_test_anonymous
+      PGRST_DB_CONFIG: "false"
+      PGRST_DB_TX_END: commit-allow-override
+      PGRST_JWT_SECRET: reallyreallyreallyreallyverysafe
+      PGRST_OPENAPI_MODE: ignore-privileges
+      PGRST_LOG_LEVEL: info
+      PGRST_SERVER_HOST: "0.0.0.0"
+      PGRST_SERVER_PORT: "3000"
+    ports:
+      - "42001:3000"

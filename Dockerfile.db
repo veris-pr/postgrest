@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+#
+# PostgreSQL 16 + the postgis extension, for the PostgREST test fixtures.
+#
+# Why a custom image (not `postgis/postgis:16-3.5`):
+#   The official `postgis/postgis` images are amd64-only, but the dev host is
+#   arm64 (Apple Silicon). Building on `postgres:16` (which has arm64 images)
+#   and `apt install`-ing `postgresql-16-postgis-3` from the PGDG repo gives us
+#   a native arm64 image with postgis.
+#
+# The other extensions the spec fixtures use (pgcrypto, plpgsql, ltree, isn,
+# file_fdw) are all in postgres-contrib, which the base `postgres` image ships
+# already — so only postgis needs to be added.
+#
+# Why this matters: `test/spec/fixtures/schema.sql:2646` does
+#   `create extension if not exists postgis with schema extensions;`
+
+FROM postgres:16
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-16-postgis-3 \
+    && rm -rf /var/lib/apt/lists/*

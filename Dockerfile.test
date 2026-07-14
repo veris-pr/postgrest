@@ -1,0 +1,10 @@
+# Test runner: the py app image + dev/io dependency groups (pytest, requests,
+# requests-unixsocket, pyyaml, syrupy, pyjwt) so the upstream test/io/ suite can
+# run against the `postgrest` console script. Run on the `postgrest-py` network
+# with PGHOST=db so the subprocess binary reaches the db at db:5432.
+FROM postgrest-py:dev
+WORKDIR /app
+ENV PATH=/app/.venv/bin:$PATH
+RUN uv sync --frozen
+COPY test /app/test
+CMD ["pytest", "test/io", "-q"]
