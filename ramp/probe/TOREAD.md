@@ -59,8 +59,9 @@ upstream handles snapshot comparison, and what it chooses to normalize.
 `log_line_prefix`, `log_min_duration_statement`. Reference reading, not a chapter.
 
 **Upstream source:** [`test/io/fixtures/`](../../test/io/fixtures/) — the fixture
-database you will trace against. [`compose.dev.yaml`](../../compose.dev.yaml) if it
-exists in your checkout, for how a dev database is configured.
+database you will trace against. [`nix/tools/withTools.nix`](../../nix/tools/withTools.nix)
+— how `postgrest-with-pg-*` brings up a temporary database, which is the mechanism you
+need to hook `log_statement` into.
 
 ## Before writing the runner
 
