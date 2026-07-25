@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyrest"
+version = "0.0.0"
+description = "A study port of PostgREST to Python, built to learn the real thing"
+requires-python = ">=3.12"
+
+# Kept deliberately small. Adding one is a decision recorded in PLAN.md §2
+# (dependency policy): a dependency is justified when it removes a problem
+# that is not the problem you are trying to learn. A SQL builder would remove
+# the problem you are here for, so there is none.
+dependencies = [
+  "asyncpg>=0.30",         # hasql, hasql-pool, hasql-notifications
+  "starlette>=0.40",       # wai
+  "uvicorn>=0.32",         # warp
+  "pyjwt[crypto]>=2.9",    # jose-jwt + crypton
+  "prometheus-client>=0.21",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.7",
+  "mypy>=1.13",
+  "pyyaml>=6",             # corpus case files
+  "requests>=2.32",        # probe adapter, matching test/io
+  "requests-unixsocket>=0.3",
+]
+
+# THE LEVER. test/io/config.py resolves POSTGREST_BIN = shutil.which("postgrest").
+# Exposing this console script makes upstream's entire black-box suite run
+# against the port with zero changes to their code -- see ramp/probe/README.md.
+[project.scripts]
+postgrest = "pyrest.cli:main"
+probe = "probe.runner:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pyrest", "probe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+# Stubs are unimplemented by design; they must still typecheck.
+disallow_untyped_defs = true
