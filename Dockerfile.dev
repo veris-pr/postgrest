@@ -1,0 +1,29 @@
+# Dev image — same base as Dockerfile, but installs ALL dependency groups
+# (dev + io) so pytest + the io black-box suite can run inside the container.
+# Source is mounted via compose.dev.yaml (not copied), so host edits apply
+# without a rebuild.
+
+FROM python:3.13-slim
+
+COPY --from=ghcr.io/astral-sh/uv:0.6.3 /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+ENV UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/app/.venv \
+    PATH=/app/.venv/bin:/usr/local/bin:/usr/bin:/bin
+
+# Manifest + lock only, so the dep layer caches across source edits. Installs
+# dev + io groups (the test deps: pytest, requests, syrupy, pyyaml, ...).
+# Metadata referenced by pyproject; needed for the project install to succeed.
+COPY pyproject.toml uv.lock README.md LICENSE ./
+# Dep layer (cached across source edits): everything except our package.
+RUN uv sync --frozen --no-install-project
+# Project install (creates the `postgrest` console script; editable install
+# pointing at /app/postgrest_py). At runtime compose mounts the host source
+# over the same path, so edits reflect without a rebuild.
+COPY postgrest_py ./postgrest_py
+RUN uv sync --frozen
+
+# Default command keeps the container alive for `docker compose exec`.
+CMD ["sleep", "infinity"]
