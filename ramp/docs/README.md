@@ -23,6 +23,7 @@ Two house rules apply across every tree.
 
 | Module | Covers | Phase |
 |---|---|---|
+| [`probe`](probe/README.md) | The verification harness | 0 |
 | [`pipeline`](pipeline/README.md) | Pipeline | 1 |
 | [`schemacache`](schemacache/README.md) | Schema cache | 2 |
 | [`apirequest`](apirequest/README.md) | ApiRequest | 3 |
