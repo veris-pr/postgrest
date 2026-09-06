@@ -1,0 +1,109 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "postgrest-py"
+version = "15.0.0a0"
+description = "PostgREST — a fully RESTful API from any existing PostgreSQL database. Python port of the Haskell server."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "PostgREST contributors" }]
+keywords = ["postgrest", "postgresql", "rest", "api", "fastapi"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Framework :: FastAPI",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: BSD License",
+  "Operating System :: POSIX",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Database",
+  "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+  "Typing :: Typed",
+]
+
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "httpx>=0.27",
+  "asyncpg>=0.29",
+  "pydantic>=2.6",
+  "pydantic-settings>=2.2",
+  "pyjwt>=2.8",
+  "cryptography>=42",
+  "prometheus-client>=0.20",
+  "rapidfuzz>=3.6",
+  "jsonpath-ng>=1.6",
+  "orjson>=3.10",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.27",
+  "ruff>=0.4",
+  "mypy>=1.10",
+]
+# Dependencies required to run the existing black-box suite in test/io/
+io = [
+  "requests>=2.31",
+  "requests-unixsocket>=0.1.5",
+  "pyyaml>=6",
+  "syrupy>=4.7",
+  "pyjwt>=2.8",
+]
+
+[project.scripts]
+postgrest = "postgrest_py.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["postgrest_py"]
+
+[tool.hatch.build.targets.sdist]
+include = ["postgrest_py", "LICENSE", "README.md", "PORTING_PLAN.md"]
+
+# ---- tooling ----
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["postgrest_py", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.uv]
+default-groups = ["dev", "io"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.27",
+  "ruff>=0.4",
+  "mypy>=1.10",
+]
+io = [
+  "requests>=2.31",
+  "requests-unixsocket>=0.1.5",
+  "pyyaml>=6",
+  "syrupy>=4.7",
+  "pyjwt>=2.8",
+]

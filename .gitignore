@@ -30,3 +30,15 @@ gen_private.json
 .pytest_cache
 .ruff_cache
 postgrest-module-graph.png
+
+# --- Python (postgrest-py) ---
+.venv/
+venv/
+env/
+.uv-cache/
+build/
+*.egg-info/
+.mypy_cache/
+python-coverage/
+.coverage
+htmlcov/

@@ -1,0 +1,69 @@
+# Dev override — run tests + measure cold-start inside Docker with source mounted.
+# Usage:
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d dev
+#   docker compose -f compose.yaml -f compose.dev.yaml exec dev pytest test/io
+#
+# The `dev` service shares the `postgrest-py` network so it can reach `db`.
+# Source (postgrest_py/, tests/, test/, scripts/) is mounted over /app, so
+# edits on the host are reflected immediately — no image rebuild per change.
+
+services:
+  # Trust auth so the io test fixtures (which build a minimal env without
+  # PGRST_DB_URI / PGPASSWORD) can connect as PGUSER. The app + oracle pass a
+  # full PGRST_DB_URI; with trust auth the password is simply ignored, so they
+  # keep working. Requires a fresh volume (pg_hba.conf is set at init).
+  db:
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+  # One-shot io-fixture loader — loads test/io/fixtures/ (the io suite's own
+  # fixtures, which set the pgrst.db_anon_role role GUC the io defaultenv relies
+  # on) plus the Postgrest_Test_Authenticator role that schema.sql references but
+  # no fixture creates (it's an upstream Nix-harness role).
+  #
+  # Run once after `db` is healthy:
+  #   docker compose -f compose.yaml -f compose.dev.yaml run --rm io-init
+  # For a clean reload: `down -v` first.
+  io-init:
+    image: postgres:16
+    container_name: postgrest-py-io-init
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgrest_test
+      PGDATABASE: postgrest_test
+    volumes:
+      - ./test/io/fixtures:/fixtures:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        psql -v ON_ERROR_STOP=0 -c 'CREATE ROLE "Postgrest_Test_Authenticator" LOGIN NOINHERIT; GRANT "Postgrest_Test_Authenticator" TO postgrest_test;' || true
+        cd /fixtures && psql -v PGUSER=postgrest_test -v ON_ERROR_STOP=1 -f load.sql
+        echo "postgrest-py: io fixtures loaded"
+    restart: "no"
+
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: postgrest-py-dev:latest
+    container_name: postgrest-py-dev
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: postgrest_test
+      PGUSER: postgrest_test
+      PGPASSWORD: postgrest_test
+      POSTGREST_BIN: /app/.venv/bin/postgrest
+      PGRST_DB_CONFIG: "true"
+      PGRST_LOG_LEVEL: info
+      PGRST_DB_POOL: "1"
+    volumes:
+      - ./postgrest_py:/app/postgrest_py:ro
+      - ./tests:/app/tests:ro
+      - ./test:/app/test:ro
+      - ./scripts:/app/scripts:ro
